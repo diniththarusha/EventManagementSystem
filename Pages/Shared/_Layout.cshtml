@@ -1,39 +1,70 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101a2b" />
+    <meta name="description" content="Discover events, reserve your place, and enjoy seamless event check-in." />
     <title>@ViewData["Title"] - SLIC Life Events</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
 <body>
-    <header>
-        <span class="brand">SLIC Life Events</span>
-        <nav>
-            <a asp-page="/Events/Index">Events</a>
-            @if (User.Identity?.IsAuthenticated == true)
-            {
-                <a asp-page="/Registrations/MyEvents">My Registrations</a>
-                <a asp-page="/Notifications/Index">Notifications</a>
-                @if (User.IsInRole("Admin"))
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" asp-page="/Index" aria-label="SLIC Life Events home">
+                <span class="brand-mark" aria-hidden="true">S</span>
+                <span class="brand-copy">
+                    <strong>SLIC Life</strong>
+                    <small>EVENT EXPERIENCES</small>
+                </span>
+            </a>
+
+            <details class="nav-menu">
+                <summary class="nav-toggle" aria-label="Toggle navigation">
+                    <span></span><span></span><span></span>
+                </summary>
+                <nav class="primary-nav" aria-label="Main navigation">
+                    <a asp-page="/Events/Index">Explore events</a>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-page="/Registrations/MyEvents">My registrations</a>
+                        <a asp-page="/Notifications/Index">Notifications</a>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <a asp-page="/Admin/Dashboard">Dashboard</a>
+                        }
+                    }
+                </nav>
+            </details>
+
+            <div class="header-actions">
+                @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <a asp-page="/Admin/Dashboard">Dashboard</a>
+                    <span class="nav-user">@User.Identity!.Name</span>
+                    <a class="btn btn-header btn-outline-light" asp-page="/Account/Logout">Sign out</a>
                 }
-                <span class="nav-user">@User.Identity!.Name</span>
-                <a asp-page="/Account/Logout">Logout</a>
-            }
-            else
-            {
-                <a asp-page="/Account/Login">Login</a>
-                <a asp-page="/Account/Register">Register</a>
-            }
-        </nav>
+                else
+                {
+                    <a class="header-login" asp-page="/Account/Login">Sign in</a>
+                    <a class="btn btn-header" asp-page="/Account/Register">Create account</a>
+                }
+            </div>
+        </div>
     </header>
 
-    <main class="container">
+    <main id="main-content" class="container">
         @RenderBody()
     </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <span>© @DateTime.UtcNow.Year SLIC Life Events</span>
+            <span>Thoughtfully bringing people together.</span>
+        </div>
+    </footer>
 </body>
 </html>
