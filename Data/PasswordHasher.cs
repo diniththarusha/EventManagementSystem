@@ -42,11 +42,19 @@ public static class PasswordHasher
             return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
 
+        // Reject malformed values before invoking BCrypt; malformed salts can raise
+        // SaltParseException rather than ArgumentException.
+        if (storedHash.Length != 60
+            || !(storedHash.StartsWith("$2a$") || storedHash.StartsWith("$2b$") || storedHash.StartsWith("$2y$")))
+        {
+            return false;
+        }
+
         try
         {
             return BCrypt.Net.BCrypt.Verify(plainText, storedHash);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or BCrypt.Net.SaltParseException)
         {
             return false;
         }
