@@ -6,7 +6,7 @@ Environment.SetEnvironmentVariable("DOTNET_hostBuilder__reloadConfigOnChange", "
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// Razor Pages validates antiforgery tokens for unsafe HTTP methods by default.
 builder.Services.AddRazorPages();
 
 builder.Services
@@ -16,7 +16,7 @@ builder.Services
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/Login";
 
-        // __Host- cookies must be Secure, use Path=/, and have no Domain attribute.
+        // __Host- cookies require Secure, Path=/, and no Domain attribute.
         options.Cookie.Name = "__Host-EMS.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
@@ -36,12 +36,22 @@ builder.Services.AddScoped<NotificationService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
     app.UseHsts();
 }
+
+// Apply baseline browser security headers to every response.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()";
+
+    await next();
+});
 
 app.UseHttpsRedirection();
 app.UseRouting();
