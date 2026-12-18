@@ -41,8 +41,8 @@ public class RegisterModel : PageModel
             return Page();
         }
 
-        Email = Email.Trim();
         FullName = FullName.Trim();
+        Email = Email.Trim();
 
         if (await _userService.EmailExistsAsync(Email))
         {
@@ -55,7 +55,7 @@ public class RegisterModel : PageModel
             FullName = FullName,
             Email = Email,
             PasswordHash = PasswordHasher.Hash(Password),
-            Role = "Attendee" // Promote to Admin manually in the DB when needed
+            Role = "Attendee"
         };
 
         await _userService.CreateAsync(user);
