@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using EventManagementSystem.Data;
+using Xunit;
 
 namespace EventManagementSystem.Tests;
 
