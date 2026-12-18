@@ -41,6 +41,23 @@ public class LoginModel : PageModel
             return Page();
         }
 
+        // Upgrade legacy SHA-256 hashes after successful authentication.
+        // Existing users keep their current passwords; the update is conditional on
+        // the old hash still matching, so a concurrent password change is not overwritten.
+        if (PasswordHasher.NeedsRehash(user.PasswordHash))
+        {
+            try
+            {
+                var upgradedHash = PasswordHasher.Hash(Password);
+                await _userService.TryUpgradePasswordHashAsync(user.UserId, user.PasswordHash, upgradedHash);
+            }
+            catch (ArgumentException)
+            {
+                // BCrypt accepts at most 72 UTF-8 bytes. A legacy password longer than
+                // this remains usable and can be changed through a future password-reset flow.
+            }
+        }
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
