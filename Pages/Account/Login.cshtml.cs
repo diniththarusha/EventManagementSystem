@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +12,12 @@ namespace EventManagementSystem.Pages.Account;
 public class LoginModel : PageModel
 {
     private readonly UserService _userService;
+    private readonly ILogger<LoginModel> _logger;
 
-    public LoginModel(UserService userService)
+    public LoginModel(UserService userService, ILogger<LoginModel> logger)
     {
         _userService = userService;
+        _logger = logger;
     }
 
     [BindProperty, Required, EmailAddress]
@@ -41,20 +44,21 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        // Upgrade legacy SHA-256 hashes after successful authentication.
-        // Existing users keep their current passwords; the update is conditional on
-        // the old hash still matching, so a concurrent password change is not overwritten.
-        if (PasswordHasher.NeedsRehash(user.PasswordHash))
+        // Existing SHA-256 users keep their current password. Upgrade only after
+        // successful verification; if an old password exceeds BCrypt's input limit,
+        // authentication still works and the hash can be migrated through a reset flow.
+        if (PasswordHasher.NeedsRehash(user.PasswordHash)
+            && Encoding.UTF8.GetByteCount(Password) <= 72)
         {
             try
             {
                 var upgradedHash = PasswordHasher.Hash(Password);
                 await _userService.TryUpgradePasswordHashAsync(user.UserId, user.PasswordHash, upgradedHash);
             }
-            catch (ArgumentException)
+            catch (Exception ex)
             {
-                // BCrypt accepts at most 72 UTF-8 bytes. A legacy password longer than
-                // this remains usable and can be changed through a future password-reset flow.
+                // A failed opportunistic upgrade must not lock out a valid existing user.
+                _logger.LogWarning(ex, "Could not upgrade the legacy password hash for user {UserId}.", user.UserId);
             }
         }
 
