@@ -19,23 +19,21 @@ public class UserService
         await conn.OpenAsync();
 
         using var cmd = new OracleCommand(
-            "SELECT user_id, full_name, email, password_hash, role FROM users WHERE email = :email", conn);
-        cmd.Parameters.Add(new OracleParameter("email", email));
+            @"SELECT user_id, full_name, email, password_hash, role
+              FROM users WHERE LOWER(email) = LOWER(:email)", conn);
+        cmd.Parameters.Add(new OracleParameter("email", email.Trim()));
 
         using var reader = await cmd.ExecuteReaderAsync();
-        if (await reader.ReadAsync())
-        {
-            return new User
-            {
-                UserId = reader.GetInt32(0),
-                FullName = reader.GetString(1),
-                Email = reader.GetString(2),
-                PasswordHash = reader.GetString(3),
-                Role = reader.GetString(4)
-            };
-        }
+        if (!await reader.ReadAsync()) return null;
 
-        return null;
+        return new User
+        {
+            UserId = reader.GetInt32(0),
+            FullName = reader.GetString(1),
+            Email = reader.GetString(2),
+            PasswordHash = reader.GetString(3),
+            Role = reader.GetString(4)
+        };
     }
 
     public async Task<User?> GetByIdAsync(int id)
@@ -48,32 +46,47 @@ public class UserService
         cmd.Parameters.Add(new OracleParameter("id", id));
 
         using var reader = await cmd.ExecuteReaderAsync();
-        if (await reader.ReadAsync())
-        {
-            return new User
-            {
-                UserId = reader.GetInt32(0),
-                FullName = reader.GetString(1),
-                Email = reader.GetString(2),
-                PasswordHash = reader.GetString(3),
-                Role = reader.GetString(4)
-            };
-        }
+        if (!await reader.ReadAsync()) return null;
 
-        return null;
+        return new User
+        {
+            UserId = reader.GetInt32(0),
+            FullName = reader.GetString(1),
+            Email = reader.GetString(2),
+            PasswordHash = reader.GetString(3),
+            Role = reader.GetString(4)
+        };
     }
 
-    /// <returns>True if a user with this email already exists.</returns>
     public async Task<bool> EmailExistsAsync(string email)
     {
         using var conn = new OracleConnection(_connectionString);
         await conn.OpenAsync();
 
-        using var cmd = new OracleCommand("SELECT COUNT(*) FROM users WHERE email = :email", conn);
-        cmd.Parameters.Add(new OracleParameter("email", email));
+        using var cmd = new OracleCommand(
+            "SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(:email)", conn);
+        cmd.Parameters.Add(new OracleParameter("email", email.Trim()));
 
-        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        return count > 0;
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+    }
+
+    /// <summary>
+    /// Upgrade a legacy password hash only if it still matches the value verified by login.
+    /// This avoids overwriting a concurrently changed password.
+    /// </summary>
+    public async Task<bool> TryUpgradePasswordHashAsync(int userId, string oldHash, string newHash)
+    {
+        using var conn = new OracleConnection(_connectionString);
+        await conn.OpenAsync();
+
+        using var cmd = new OracleCommand(
+            @"UPDATE users SET password_hash = :newHash
+              WHERE user_id = :id AND password_hash = :oldHash", conn);
+        cmd.Parameters.Add(new OracleParameter("newHash", newHash));
+        cmd.Parameters.Add(new OracleParameter("id", userId));
+        cmd.Parameters.Add(new OracleParameter("oldHash", oldHash));
+
+        return await cmd.ExecuteNonQueryAsync() == 1;
     }
 
     public async Task<int> CreateAsync(User user)
@@ -86,8 +99,8 @@ public class UserService
               VALUES (users_seq.NEXTVAL, :name, :email, :hash, :role)
               RETURNING user_id INTO :newId", conn);
 
-        cmd.Parameters.Add(new OracleParameter("name", user.FullName));
-        cmd.Parameters.Add(new OracleParameter("email", user.Email));
+        cmd.Parameters.Add(new OracleParameter("name", user.FullName.Trim()));
+        cmd.Parameters.Add(new OracleParameter("email", user.Email.Trim()));
         cmd.Parameters.Add(new OracleParameter("hash", user.PasswordHash));
         cmd.Parameters.Add(new OracleParameter("role", user.Role));
 
@@ -98,7 +111,6 @@ public class UserService
         cmd.Parameters.Add(idParam);
 
         await cmd.ExecuteNonQueryAsync();
-
         return Convert.ToInt32(((Oracle.ManagedDataAccess.Types.OracleDecimal)idParam.Value).Value);
     }
 }
