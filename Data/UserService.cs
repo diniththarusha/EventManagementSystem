@@ -31,7 +31,7 @@ public class UserService
             UserId = reader.GetInt32(0),
             FullName = reader.GetString(1),
             Email = reader.GetString(2),
-            PasswordHash = reader.GetString(3),
+            PasswordHash = reader.GetString(3).TrimEnd(),
             Role = reader.GetString(4)
         };
     }
@@ -53,7 +53,7 @@ public class UserService
             UserId = reader.GetInt32(0),
             FullName = reader.GetString(1),
             Email = reader.GetString(2),
-            PasswordHash = reader.GetString(3),
+            PasswordHash = reader.GetString(3).TrimEnd(),
             Role = reader.GetString(4)
         };
     }
@@ -72,7 +72,6 @@ public class UserService
 
     /// <summary>
     /// Upgrade a legacy password hash only if it still matches the value verified by login.
-    /// This avoids overwriting a concurrently changed password.
     /// </summary>
     public async Task<bool> TryUpgradePasswordHashAsync(int userId, string oldHash, string newHash)
     {
