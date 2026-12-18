@@ -16,10 +16,14 @@ builder.Services
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/Login";
 
-        // __Host- cookies require Secure, Path=/, and no Domain attribute.
-        options.Cookie.Name = "__Host-EMS.Auth";
+        // Use a __Host- cookie in production; local HTTP development uses a non-prefixed cookie.
+        options.Cookie.Name = builder.Environment.IsDevelopment()
+            ? "EMS.Auth"
+            : "__Host-EMS.Auth";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.Path = "/";
         options.Cookie.IsEssential = true;
