@@ -5,21 +5,21 @@ namespace EventManagementSystem.Data;
 
 /// <summary>
 /// Password hashing with transparent migration from the legacy unsalted SHA-256 format.
-/// BCrypt hashes are 60 characters, fitting the existing 64-character SHA-256 storage
-/// width without requiring a database schema change.
+/// BCrypt hashes are 60 characters, fitting the legacy 64-character hash width.
 /// </summary>
 public static class PasswordHasher
 {
     private const int WorkFactor = 12;
     private const int LegacyHashLength = 64;
+    private const int BCryptMaximumBytes = 72;
 
     public static string Hash(string plainText)
     {
         ArgumentNullException.ThrowIfNull(plainText);
 
-        if (Encoding.UTF8.GetByteCount(plainText) > 72)
+        if (Encoding.UTF8.GetByteCount(plainText) > BCryptMaximumBytes)
         {
-            throw new ArgumentException("Passwords must be no longer than 72 UTF-8 bytes.", nameof(plainText));
+            throw new ArgumentException("Passwords must not exceed 72 UTF-8 bytes.", nameof(plainText));
         }
 
         return BCrypt.Net.BCrypt.HashPassword(plainText, workFactor: WorkFactor);
@@ -31,6 +31,9 @@ public static class PasswordHasher
         {
             return false;
         }
+
+        // Oracle CHAR columns may return right-padded values; remove padding before verification.
+        storedHash = storedHash.TrimEnd();
 
         if (IsLegacySha256Hash(storedHash))
         {
@@ -45,13 +48,12 @@ public static class PasswordHasher
         }
         catch (ArgumentException)
         {
-            // Malformed or unsupported stored hashes must never authenticate.
             return false;
         }
     }
 
-    /// <summary>True when a verified legacy hash should be upgraded after login.</summary>
-    public static bool NeedsRehash(string storedHash) => IsLegacySha256Hash(storedHash);
+    public static bool NeedsRehash(string storedHash)
+        => IsLegacySha256Hash(storedHash?.TrimEnd());
 
     private static bool IsLegacySha256Hash(string? value)
     {
