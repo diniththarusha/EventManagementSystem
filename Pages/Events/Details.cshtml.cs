@@ -55,11 +55,12 @@ public class DetailsModel : PageModel
         }
 
         var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var existing = await _registrationService.GetByEventAndUserAsync(eventId, userId);
-        if (existing is null)
-        {
-            var registration = await _registrationService.RegisterAsync(eventId, userId, ev.Capacity);
 
+        // RegisterAsync re-checks the existing row and capacity under an event-row lock.
+        // Only the request that actually inserts a row creates a notification.
+        var registration = await _registrationService.RegisterAsync(eventId, userId, ev.Capacity);
+        if (registration.Created)
+        {
             var message = registration.Status == "Waitlisted"
                 ? $"You're on the waitlist for \"{ev.Title}\". We'll notify you if a spot opens up."
                 : $"You're registered for \"{ev.Title}\". Your QR ticket is ready under My Registrations.";

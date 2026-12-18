@@ -21,20 +21,64 @@ public class RegistrationService
     {
         using var conn = new OracleConnection(_connectionString);
         await conn.OpenAsync();
+        using var transaction = conn.BeginTransaction();
 
-        // Count only active ("Registered") registrations against capacity
+        // Lock the event row so simultaneous registrations for the same event are serialized.
+        // Capacity is read from Oracle inside the transaction, not trusted from a stale page model.
+        using var eventCmd = new OracleCommand(
+            "SELECT capacity FROM events WHERE event_id = :eventId FOR UPDATE", conn);
+        eventCmd.Transaction = transaction;
+        eventCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var capacityValue = await eventCmd.ExecuteScalarAsync();
+        if (capacityValue is null || capacityValue == DBNull.Value)
+        {
+            throw new InvalidOperationException("The selected event no longer exists.");
+        }
+
+        var currentCapacity = Convert.ToInt32(capacityValue);
+
+        // Re-check the attendee's existing registration while holding the event lock.
+        using var existingCmd = new OracleCommand(
+            @"SELECT registration_id, event_id, user_id, status, qr_token, registered_at
+              FROM registrations WHERE event_id = :eventId AND user_id = :userId", conn);
+        existingCmd.Transaction = transaction;
+        existingCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        existingCmd.Parameters.Add(new OracleParameter("userId", userId));
+
+        using (var reader = await existingCmd.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                var existing = new Registration
+                {
+                    RegistrationId = reader.GetInt32(0),
+                    EventId = reader.GetInt32(1),
+                    UserId = reader.GetInt32(2),
+                    Status = reader.GetString(3),
+                    QrToken = reader.GetString(4),
+                    RegisteredAt = reader.GetDateTime(5),
+                    Created = false
+                };
+                await reader.CloseAsync();
+                transaction.Commit();
+                return existing;
+            }
+        }
+
         using var countCmd = new OracleCommand(
             "SELECT COUNT(*) FROM registrations WHERE event_id = :eventId AND status = 'Registered'", conn);
+        countCmd.Transaction = transaction;
         countCmd.Parameters.Add(new OracleParameter("eventId", eventId));
         var currentCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
 
-        var status = currentCount < capacity ? "Registered" : "Waitlisted";
+        var status = currentCount < currentCapacity ? "Registered" : "Waitlisted";
         var qrToken = Guid.NewGuid().ToString("N");
 
         using var cmd = new OracleCommand(
             @"INSERT INTO registrations (registration_id, event_id, user_id, status, qr_token)
               VALUES (registrations_seq.NEXTVAL, :eventId, :userId, :status, :qrToken)
               RETURNING registration_id INTO :newId", conn);
+        cmd.Transaction = transaction;
 
         cmd.Parameters.Add(new OracleParameter("eventId", eventId));
         cmd.Parameters.Add(new OracleParameter("userId", userId));
@@ -48,6 +92,7 @@ public class RegistrationService
         cmd.Parameters.Add(idParam);
 
         await cmd.ExecuteNonQueryAsync();
+        transaction.Commit();
 
         return new Registration
         {
@@ -55,7 +100,8 @@ public class RegistrationService
             EventId = eventId,
             UserId = userId,
             Status = status,
-            QrToken = qrToken
+            QrToken = qrToken,
+            Created = true
         };
     }
 
@@ -393,24 +439,42 @@ public class RegistrationService
     {
         using var conn = new OracleConnection(_connectionString);
         await conn.OpenAsync();
+        using var transaction = conn.BeginTransaction();
+
+        // Serialize check-in attempts for the same ticket before checking attendance.
+        using var registrationCmd = new OracleCommand(
+            "SELECT registration_id FROM registrations WHERE registration_id = :id FOR UPDATE", conn);
+        registrationCmd.Transaction = transaction;
+        registrationCmd.Parameters.Add(new OracleParameter("id", registrationId));
+        var existingRegistration = await registrationCmd.ExecuteScalarAsync();
+
+        if (existingRegistration is null || existingRegistration == DBNull.Value)
+        {
+            transaction.Rollback();
+            return false;
+        }
 
         using var existsCmd = new OracleCommand(
             "SELECT COUNT(*) FROM attendance WHERE registration_id = :id", conn);
+        existsCmd.Transaction = transaction;
         existsCmd.Parameters.Add(new OracleParameter("id", registrationId));
         var alreadyCheckedIn = Convert.ToInt32(await existsCmd.ExecuteScalarAsync()) > 0;
 
         if (alreadyCheckedIn)
         {
+            transaction.Commit();
             return false;
         }
 
         using var cmd = new OracleCommand(
             @"INSERT INTO attendance (attendance_id, registration_id, checked_in_via)
               VALUES (attendance_seq.NEXTVAL, :regId, :via)", conn);
+        cmd.Transaction = transaction;
         cmd.Parameters.Add(new OracleParameter("regId", registrationId));
         cmd.Parameters.Add(new OracleParameter("via", checkedInVia));
 
         await cmd.ExecuteNonQueryAsync();
+        transaction.Commit();
         return true;
     }
 }

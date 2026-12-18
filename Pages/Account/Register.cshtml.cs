@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using EventManagementSystem.Data;
@@ -18,10 +19,10 @@ public class RegisterModel : PageModel
     [BindProperty, Required, StringLength(100)]
     public string FullName { get; set; } = string.Empty;
 
-    [BindProperty, Required, EmailAddress]
+    [BindProperty, Required, EmailAddress, StringLength(254)]
     public string Email { get; set; } = string.Empty;
 
-    [BindProperty, Required, StringLength(100, MinimumLength = 6)]
+    [BindProperty, Required, StringLength(72, MinimumLength = 10)]
     public string Password { get; set; } = string.Empty;
 
     public void OnGet()
@@ -30,10 +31,18 @@ public class RegisterModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (Encoding.UTF8.GetByteCount(Password) > 72)
+        {
+            ModelState.AddModelError(nameof(Password), "Password must not exceed 72 UTF-8 bytes.");
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
         }
+
+        FullName = FullName.Trim();
+        Email = Email.Trim();
 
         if (await _userService.EmailExistsAsync(Email))
         {
@@ -46,7 +55,7 @@ public class RegisterModel : PageModel
             FullName = FullName,
             Email = Email,
             PasswordHash = PasswordHasher.Hash(Password),
-            Role = "Attendee" // Promote to Admin manually in the DB when needed
+            Role = "Attendee"
         };
 
         await _userService.CreateAsync(user);

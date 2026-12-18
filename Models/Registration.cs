@@ -9,6 +9,9 @@ public class Registration
     public string QrToken { get; set; } = string.Empty;
     public DateTime RegisteredAt { get; set; }
 
+    // True only for the request that inserted a new registration.
+    public bool Created { get; set; }
+
     // Convenience fields populated by joins, not columns on this table
     public string? EventTitle { get; set; }
     public string? AttendeeName { get; set; }

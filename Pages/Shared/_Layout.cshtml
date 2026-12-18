@@ -45,7 +45,9 @@
                 @if (User.Identity?.IsAuthenticated == true)
                 {
                     <span class="nav-user">@User.Identity!.Name</span>
-                    <a class="btn btn-header btn-outline-light" asp-page="/Account/Logout">Sign out</a>
+                    <form method="post" asp-page="/Account/Logout" class="logout-form">
+                        <button type="submit" class="btn btn-header btn-outline-light">Sign out</button>
+                    </form>
                 }
                 else
                 {
