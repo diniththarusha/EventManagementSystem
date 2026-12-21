@@ -17,6 +17,7 @@ WORKDIR /app
 
 COPY --from=build --chown=$APP_UID:$APP_UID /app/publish ./
 COPY --chown=$APP_UID:$APP_UID entrypoint.sh ./
+RUN chmod 755 ./entrypoint.sh
 
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_ENVIRONMENT=Production \
