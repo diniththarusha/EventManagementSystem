@@ -23,7 +23,9 @@ public class Event
     [Required, Range(1, int.MaxValue, ErrorMessage = "Capacity must be at least 1")]
     public int Capacity { get; set; }
 
-    public string Status { get; set; } = "Scheduled"; // Scheduled / Cancelled / Completed
+    [Required]
+    [RegularExpression("^(Scheduled|Cancelled|Completed)$", ErrorMessage = "Select a valid event status.")]
+    public string Status { get; set; } = "Scheduled";
 
     public int? CreatedBy { get; set; }
 
