@@ -51,7 +51,7 @@ public class AttendeesModel : PageModel
 
     public async Task<IActionResult> OnPostCheckInAsync(int registrationId, int eventId)
     {
-        var didCheckIn = await _registrationService.CheckInAsync(registrationId, "Manual");
+        var didCheckIn = await _registrationService.CheckInAsync(registrationId, eventId, "Manual");
 
         if (didCheckIn)
         {
@@ -60,7 +60,7 @@ public class AttendeesModel : PageModel
         }
         else
         {
-            Message = "This attendee was already checked in.";
+            Message = "Check-in was not completed. The ticket may already be used, not confirmed, or the event may be closed.";
         }
 
         return RedirectToPage(new { eventId });
@@ -68,6 +68,12 @@ public class AttendeesModel : PageModel
 
     public async Task<IActionResult> OnPostScanAsync(string token, int eventId)
     {
+        if (string.IsNullOrWhiteSpace(token) || token.Length != 32 || !QrTicketToken.IsValid(token))
+        {
+            Message = "QR code is invalid.";
+            return RedirectToPage(new { eventId });
+        }
+
         var registration = await _registrationService.GetByQrTokenAsync(token);
 
         if (registration is null)
@@ -80,7 +86,7 @@ public class AttendeesModel : PageModel
         }
         else
         {
-            var didCheckIn = await _registrationService.CheckInAsync(registration.RegistrationId, "Scan");
+            var didCheckIn = await _registrationService.CheckInAsync(registration.RegistrationId, eventId, "Scan");
             if (didCheckIn)
             {
                 await NotifyCheckedInAsync(registration.RegistrationId, eventId);
@@ -88,7 +94,7 @@ public class AttendeesModel : PageModel
             }
             else
             {
-                Message = $"{registration.AttendeeName} was already checked in.";
+                Message = $"{registration.AttendeeName}: check-in was not completed. The ticket may already be used, not confirmed, or the event may be closed.";
             }
         }
 
@@ -128,7 +134,11 @@ public class AttendeesModel : PageModel
     private static string CsvEscape(string? value)
     {
         value ??= "";
-        return value.Contains(',') || value.Contains('"') || value.Contains('\n')
+        // Prevent spreadsheet formula injection when exported CSV is opened in Excel.
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            value = "'" + value;
+
+        return value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r')
             ? $"\"{value.Replace("\"", "\"\"")}\""
             : value;
     }

@@ -1,45 +1,73 @@
 @page
 @model EventManagementSystem.Pages.Registrations.MyEventsModel
 @{
-    ViewData["Title"] = "My Registrations";
+    ViewData["Title"] = "My Tickets";
+    var confirmed = Model.Registrations.Count(r => r.Status == "Registered");
+    var waitlisted = Model.Registrations.Count(r => r.Status == "Waitlisted");
+    var attended = Model.Registrations.Count(r => r.IsCheckedIn);
 }
 
-<div class="eyebrow">SLIC Life</div>
-<h1>My Registrations</h1>
+<section class="ticket-wallet-header">
+    <div>
+        <div class="eyebrow">Your event wallet</div>
+        <h1>My tickets</h1>
+        <p class="page-lead">Your registrations, QR tickets and attendance history in one place.</p>
+    </div>
+    <a class="btn btn-secondary" asp-page="/Events/Index">Discover events</a>
+</section>
+
+<div class="ticket-wallet-stats">
+    <div class="stat-card"><div class="stat-value">@confirmed</div><div class="stat-label">Confirmed</div></div>
+    <div class="stat-card"><div class="stat-value">@waitlisted</div><div class="stat-label">Waitlisted</div></div>
+    <div class="stat-card"><div class="stat-value">@attended</div><div class="stat-label">Attended</div></div>
+</div>
 
 @if (!Model.Registrations.Any())
 {
-    <p>You haven't registered for any events yet. <a asp-page="/Events/Index">Browse events</a>.</p>
+    <div class="panel empty-state">
+        <h2>Your ticket wallet is empty</h2>
+        <p>You haven't registered for any events yet.</p>
+        <a class="btn" asp-page="/Events/Index">Explore events</a>
+    </div>
 }
-
-@foreach (var r in Model.Registrations)
+else
 {
-    <div class="panel">
-        <h3>@r.EventTitle</h3>
-        <p>
-            Status:
-            @if (r.Status == "Registered")
-            {
-                <span class="badge badge-registered">Registered</span>
-            }
-            else if (r.Status == "Waitlisted")
-            {
-                <span class="badge badge-waitlisted">Waitlisted</span>
-            }
-            else
-            {
-                <span>@r.Status</span>
-            }
-            @if (r.IsCheckedIn)
-            {
-                <span class="badge badge-checked-in">Checked in</span>
-            }
-        </p>
-
-        @if (r.Status == "Registered" && !r.IsCheckedIn)
+    <div class="ticket-wallet-list">
+        @foreach (var r in Model.Registrations)
         {
-            <p>Show this QR code at check-in:</p>
-            <div class="qr-code" data-token="@r.QrToken"></div>
+            <article class="ticket-wallet-card panel">
+                <div class="ticket-wallet-info">
+                    <div class="eyebrow">SLIC LIFE · EVENT TICKET</div>
+                    <h2>@r.EventTitle</h2>
+                    <p class="ticket-wallet-meta">Registration #@r.RegistrationId · @r.RegisteredAt.ToString("dd MMM yyyy")</p>
+                    <div class="ticket-wallet-status">
+                        @if (r.Status == "Registered")
+                        {
+                            <span class="badge badge-registered">Confirmed</span>
+                        }
+                        else if (r.Status == "Waitlisted")
+                        {
+                            <span class="badge badge-waitlisted">Waitlisted</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-cancelled">@r.Status</span>
+                        }
+                        @if (r.IsCheckedIn)
+                        {
+                            <span class="badge badge-checked-in">Checked in</span>
+                        }
+                    </div>
+                    <a asp-page="/Events/Details" asp-route-id="@r.EventId">View event details</a>
+                </div>
+                @if (r.Status == "Registered")
+                {
+                    <div class="ticket-wallet-qr">
+                        <div class="qr-code" data-token="@r.QrToken" aria-label="QR ticket for @r.EventTitle"></div>
+                        <span class="qr-caption">@(r.IsCheckedIn ? "Ticket used" : "Present this ticket at entry")</span>
+                    </div>
+                }
+            </article>
         }
     </div>
 }
@@ -47,6 +75,8 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
     document.querySelectorAll('.qr-code').forEach(function (el) {
-        new QRCode(el, { text: el.dataset.token, width: 160, height: 160 });
+        if (el.dataset.token) {
+            new QRCode(el, { text: el.dataset.token, width: 144, height: 144, correctLevel: QRCode.CorrectLevel.M });
+        }
     });
 </script>

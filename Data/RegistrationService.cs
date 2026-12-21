@@ -474,22 +474,43 @@ public class RegistrationService
         return results;
     }
 
-    /// <summary>Marks a registration as attended. Safe to call twice — second call is a no-op.</summary>
-    public async Task<bool> CheckInAsync(int registrationId, string checkedInVia)
+    /// <summary>
+    /// Checks in a confirmed attendee for the selected scheduled event.
+    /// Event and registration rows are locked in a consistent order to prevent
+    /// check-in racing with event cancellation or another check-in request.
+    /// </summary>
+    public async Task<bool> CheckInAsync(int registrationId, int eventId, string checkedInVia)
     {
+        if (checkedInVia is not ("Scan" or "Manual"))
+            throw new ArgumentException("Unsupported check-in method.", nameof(checkedInVia));
+
         using var conn = new OracleConnection(_connectionString);
         await conn.OpenAsync();
         using var transaction = conn.BeginTransaction();
 
-        // Serialize check-in attempts for the same ticket before checking attendance.
+        using var eventCmd = new OracleCommand(
+            "SELECT status FROM events WHERE event_id = :eventId FOR UPDATE", conn);
+        eventCmd.Transaction = transaction;
+        eventCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var eventStatus = await eventCmd.ExecuteScalarAsync();
+
+        if (eventStatus is null || eventStatus == DBNull.Value
+            || !string.Equals(Convert.ToString(eventStatus), "Scheduled", StringComparison.OrdinalIgnoreCase))
+        {
+            transaction.Rollback();
+            return false;
+        }
+
         using var registrationCmd = new OracleCommand(
-            "SELECT status FROM registrations WHERE registration_id = :id FOR UPDATE", conn);
+            @"SELECT status FROM registrations
+              WHERE registration_id = :id AND event_id = :eventId FOR UPDATE", conn);
         registrationCmd.Transaction = transaction;
         registrationCmd.Parameters.Add(new OracleParameter("id", registrationId));
-        var existingRegistration = await registrationCmd.ExecuteScalarAsync();
+        registrationCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var registrationStatus = await registrationCmd.ExecuteScalarAsync();
 
-        if (existingRegistration is null || existingRegistration == DBNull.Value
-            || !string.Equals(Convert.ToString(existingRegistration), "Registered", StringComparison.OrdinalIgnoreCase))
+        if (registrationStatus is null || registrationStatus == DBNull.Value
+            || !string.Equals(Convert.ToString(registrationStatus), "Registered", StringComparison.OrdinalIgnoreCase))
         {
             transaction.Rollback();
             return false;
