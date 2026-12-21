@@ -60,7 +60,7 @@ public class AttendeesModel : PageModel
         }
         else
         {
-            Message = "This attendee was already checked in.";
+            Message = "Check-in was not completed. The ticket may already be used, not confirmed, or the event may be closed.";
         }
 
         return RedirectToPage(new { eventId });
@@ -94,7 +94,7 @@ public class AttendeesModel : PageModel
             }
             else
             {
-                Message = $"{registration.AttendeeName} was already checked in.";
+                Message = $"{registration.AttendeeName}: check-in was not completed. The ticket may already be used, not confirmed, or the event may be closed.";
             }
         }
 
