@@ -37,6 +37,14 @@ public class RegistrationService
 
         var currentCapacity = Convert.ToInt32(capacityValue);
 
+        using var statusCmd = new OracleCommand(
+            "SELECT status FROM events WHERE event_id = :eventId", conn);
+        statusCmd.Transaction = transaction;
+        statusCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var eventStatus = Convert.ToString(await statusCmd.ExecuteScalarAsync());
+        if (!string.Equals(eventStatus, "Scheduled", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Registration is closed because this event is not scheduled.");
+
         // Re-check the attendee's existing registration while holding the event lock.
         using var existingCmd = new OracleCommand(
             @"SELECT registration_id, event_id, user_id, status, qr_token, registered_at
