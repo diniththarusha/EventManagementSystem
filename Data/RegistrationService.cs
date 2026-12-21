@@ -367,19 +367,41 @@ public class RegistrationService
 
         using var conn = new OracleConnection(_connectionString);
         await conn.OpenAsync();
+        using var transaction = conn.BeginTransaction();
 
-        var activeCount = await GetActiveCountAsync(eventId);
-        var freeSlots = capacity - activeCount;
+        // Use the same event-row lock as registration and event edits so promotion
+        // cannot race with a new registration or another promotion request.
+        using var eventCmd = new OracleCommand(
+            "SELECT capacity FROM events WHERE event_id = :eventId FOR UPDATE", conn);
+        eventCmd.Transaction = transaction;
+        eventCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var capacityValue = await eventCmd.ExecuteScalarAsync();
+        if (capacityValue is null || capacityValue == DBNull.Value)
+        {
+            transaction.Rollback();
+            return promoted;
+        }
+
+        var actualCapacity = Convert.ToInt32(capacityValue);
+        using var countCmd = new OracleCommand(
+            "SELECT COUNT(*) FROM registrations WHERE event_id = :eventId AND status = 'Registered'", conn);
+        countCmd.Transaction = transaction;
+        countCmd.Parameters.Add(new OracleParameter("eventId", eventId));
+        var activeCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
+        var freeSlots = actualCapacity - activeCount;
+
         if (freeSlots <= 0)
         {
+            transaction.Commit();
             return promoted;
         }
 
         using var selectCmd = new OracleCommand(
             @"SELECT registration_id, user_id FROM registrations
               WHERE event_id = :eventId AND status = 'Waitlisted'
-              ORDER BY registered_at
+              ORDER BY registered_at, registration_id
               FETCH FIRST :freeSlots ROWS ONLY", conn);
+        selectCmd.Transaction = transaction;
         selectCmd.Parameters.Add(new OracleParameter("eventId", eventId));
         selectCmd.Parameters.Add(new OracleParameter("freeSlots", freeSlots));
 
@@ -395,13 +417,23 @@ public class RegistrationService
         foreach (var (regId, userId) in toPromote)
         {
             using var updateCmd = new OracleCommand(
-                "UPDATE registrations SET status = 'Registered' WHERE registration_id = :id", conn);
+                @"UPDATE registrations SET status = 'Registered'
+                  WHERE registration_id = :id AND status = 'Waitlisted'", conn);
+            updateCmd.Transaction = transaction;
             updateCmd.Parameters.Add(new OracleParameter("id", regId));
-            await updateCmd.ExecuteNonQueryAsync();
-
-            promoted.Add(new Registration { RegistrationId = regId, EventId = eventId, UserId = userId, Status = "Registered" });
+            if (await updateCmd.ExecuteNonQueryAsync() == 1)
+            {
+                promoted.Add(new Registration
+                {
+                    RegistrationId = regId,
+                    EventId = eventId,
+                    UserId = userId,
+                    Status = "Registered"
+                });
+            }
         }
 
+        transaction.Commit();
         return promoted;
     }
 
@@ -443,12 +475,13 @@ public class RegistrationService
 
         // Serialize check-in attempts for the same ticket before checking attendance.
         using var registrationCmd = new OracleCommand(
-            "SELECT registration_id FROM registrations WHERE registration_id = :id FOR UPDATE", conn);
+            "SELECT status FROM registrations WHERE registration_id = :id FOR UPDATE", conn);
         registrationCmd.Transaction = transaction;
         registrationCmd.Parameters.Add(new OracleParameter("id", registrationId));
         var existingRegistration = await registrationCmd.ExecuteScalarAsync();
 
-        if (existingRegistration is null || existingRegistration == DBNull.Value)
+        if (existingRegistration is null || existingRegistration == DBNull.Value
+            || !string.Equals(Convert.ToString(existingRegistration), "Registered", StringComparison.OrdinalIgnoreCase))
         {
             transaction.Rollback();
             return false;
