@@ -68,7 +68,7 @@ public class AttendeesModel : PageModel
 
     public async Task<IActionResult> OnPostScanAsync(string token, int eventId)
     {
-        if (string.IsNullOrWhiteSpace(token) || token.Length != 32 || !token.All(Uri.IsHexDigit))
+        if (string.IsNullOrWhiteSpace(token) || token.Length != 32 || !QrTicketToken.IsValid(token))
         {
             Message = "QR code is invalid.";
             return RedirectToPage(new { eventId });
