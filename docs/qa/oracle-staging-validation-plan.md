@@ -4,7 +4,9 @@ This checklist is for the EventManagementSystem 2.0 QA branch. Execute it only a
 
 ## 1. Record the target schema and environment
 
-Run this read-only query in the same SQL Developer connection that will be used for validation:
+The repository owner reports that the case-insensitive email index migration was executed while connected to the Oracle schema named `TEST`. The reported index is therefore expected to be `TEST.UQ_USERS_EMAIL_LOWER`, provided the SQL Developer session's current schema was `TEST` and no schema remapping or synonym changed name resolution. This records the reported schema; it does not establish whether TEST is staging or production, or whether other applications share its USERS table.
+
+Run this read-only query in the same SQL Developer connection to verify the session identity:
 
 ```sql
 SELECT
@@ -14,7 +16,7 @@ SELECT
 FROM dual;
 ```
 
-Record the result, database/environment name, test date, and operator in the release evidence. Confirm with the database owner that this schema is dedicated to EventManagementSystem staging. The migration uses an unqualified `USERS` table name and therefore acts in the current schema resolution context.
+If the current schema is not TEST, stop and ask the database owner to confirm which schema resolved the unqualified USERS table when the migration was executed. Also confirm that TEST is a dedicated EventManagementSystem staging schema before running any write/concurrency tests. Do not assume it is staging merely because it is named TEST.
 
 Confirm the function-based index:
 
