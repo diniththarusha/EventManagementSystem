@@ -32,7 +32,7 @@ The application uses the existing USERS, EVENTS, REGISTRATIONS, ATTENDANCE, and 
 
 Event cancellation is a status change, not a physical delete. Existing registrations, QR tokens and attendance history are retained. Analytics are read-only queries over existing tables.
 
-See setup.sql for the original schema creation script. **Do not run setup.sql against a populated production schema as an upgrade script.** Back up the database and use reviewed, versioned migrations for any future schema changes.
+This repository does not currently include a database bootstrap or migration script. The application expects the existing Oracle tables and sequences to be provisioned separately. Obtain and verify the authoritative schema definition with the database owner before deploying. Do not create, rename, or alter production tables based on assumptions in application queries. Back up the database and use reviewed, versioned migrations for any future schema changes.
 
 ## Local development
 
@@ -70,7 +70,7 @@ dotnet build --configuration Release
 dotnet run
 ```
 
-Run the existing setup.sql only when creating a new empty schema. Register a user through /Account/Register, then assign the Admin role through a controlled database administration process.
+Provision the required Oracle schema in a dedicated development database using the approved database-owner script. Register a user through /Account/Register, then assign the Admin role through a controlled database administration process.
 
 ## Docker deployment
 
@@ -110,7 +110,7 @@ dotnet build EventManagementSystem.csproj --configuration Release --no-restore
 dotnet test tests/EventManagementSystem.Tests/EventManagementSystem.Tests.csproj --configuration Release
 ```
 
-Tests currently cover event validation and QR token format. Oracle integration tests and end-to-end camera tests require a dedicated non-production environment and are not replaced by CI build checks.
+Tests currently cover event validation, QR token format, and password hashing/migration. The CI workflow also builds the Docker image without publishing it. Oracle integration tests and end-to-end camera tests require a dedicated non-production environment and are not replaced by CI build checks.
 
 ## Project structure
 
@@ -122,7 +122,7 @@ wwwroot/            CSS and browser-side QR assets
 tests/              Automated unit tests
 Dockerfile          Multi-stage production container
 entrypoint.sh       Optional Oracle wallet bootstrap
-setup.sql           Initial database schema
+Database schema     Provisioned separately; no bootstrap script is included
 ```
 
 ## Deployment notes
