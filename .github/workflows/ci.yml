@@ -5,9 +5,12 @@ on:
     branches:
       - main
       - "feat/**"
+      - "qa/**"
   pull_request:
     branches:
       - main
+      - "feat/**"
+      - "qa/**"
 
 permissions:
   contents: read
@@ -33,3 +36,13 @@ jobs:
 
       - name: Run automated tests
         run: dotnet test tests/EventManagementSystem.Tests/EventManagementSystem.Tests.csproj --configuration Release
+
+  container-build:
+    name: Build production container
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Docker image (no push)
+        run: docker build --tag event-management-system:ci .
