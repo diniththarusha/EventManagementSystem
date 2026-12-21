@@ -4,29 +4,37 @@
     ViewData["Title"] = Model.Event.Title;
 }
 
-<div class="eyebrow">SLIC Life</div>
+<div class="eyebrow">Event experience</div>
 <h1>@Model.Event.Title</h1>
 
+@if (TempData["EventMessage"] is string message)
+{
+    <div class="notice-banner notice-info" role="status">@message</div>
+}
 @if (Model.Event.Status == "Cancelled")
 {
-    <div class="notice-banner notice-cancelled">This event has been cancelled. Registered attendees have been notified.</div>
+    <div class="notice-banner notice-cancelled">This event has been cancelled. Registration is closed; historical registrations and attendance records are retained.</div>
+}
+else if (Model.Event.Status == "Completed")
+{
+    <div class="notice-banner notice-info">This event is completed. Registration is closed.</div>
 }
 
-<div class="panel">
+<div class="panel event-detail-panel">
     <div class="detail-row">
-        <span class="detail-label">Date</span>
+        <span class="detail-label">Date & time</span>
         <span class="detail-value">@Model.Event.EventDate.ToString("dd MMM yyyy, h:mm tt")</span>
     </div>
     <div class="detail-row">
         <span class="detail-label">Venue</span>
-        <span class="detail-value">@Model.Event.Venue</span>
+        <span class="detail-value">@(string.IsNullOrWhiteSpace(Model.Event.Venue) ? "To be announced" : Model.Event.Venue)</span>
     </div>
     <div class="detail-row">
-        <span class="detail-label">Capacity</span>
-        <span class="detail-value">@Model.Event.RegisteredCount / @Model.Event.Capacity registered</span>
+        <span class="detail-label">Availability</span>
+        <span class="detail-value">@Model.Event.RegisteredCount / @Model.Event.Capacity confirmed</span>
     </div>
     <div class="detail-row">
-        <span class="detail-label">Status</span>
+        <span class="detail-label">Event status</span>
         <span class="detail-value">
             @if (Model.Event.Status == "Scheduled")
             {
@@ -42,51 +50,62 @@
             }
         </span>
     </div>
-
     @if (!string.IsNullOrWhiteSpace(Model.Event.Description))
     {
         <p class="detail-description">@Model.Event.Description</p>
     }
 </div>
 
-@if (!User.Identity!.IsAuthenticated)
+@if (User.Identity?.IsAuthenticated != true)
 {
-    <p><a asp-page="/Account/Login">Log in</a> to register for this event.</p>
+    @if (Model.Event.Status == "Scheduled")
+    {
+        <p><a asp-page="/Account/Login">Sign in</a> to reserve your place.</p>
+    }
 }
 else if (Model.MyRegistration is null)
 {
     @if (Model.Event.Status == "Scheduled")
     {
-        <form method="post">
+        <form method="post" class="registration-action">
             <input type="hidden" name="eventId" value="@Model.Event.EventId" />
-            <button type="submit" class="btn">Register</button>
+            <button type="submit" class="btn">Reserve my place</button>
         </form>
     }
 }
 else
 {
-    <p>
-        You are
+    <div class="notice-banner notice-info">
+        Your registration status:
         @if (Model.MyRegistration.Status == "Registered")
         {
-            <span class="badge badge-registered">Registered</span>
+            <span class="badge badge-registered">Confirmed</span>
+            <a asp-page="/Registrations/MyEvents">View your QR ticket</a>
         }
         else if (Model.MyRegistration.Status == "Waitlisted")
         {
             <span class="badge badge-waitlisted">Waitlisted</span>
         }
-        for this event.
-        <a asp-page="/Registrations/MyEvents">View your QR ticket</a>
-    </p>
+        else
+        {
+            <span class="badge badge-cancelled">@Model.MyRegistration.Status</span>
+        }
+    </div>
 }
 
 @if (User.IsInRole("Admin"))
 {
-    <div class="action-row">
-        <a class="btn" asp-page="Edit" asp-route-id="@Model.Event.EventId">Edit</a>
-        <a class="btn btn-danger" asp-page="Delete" asp-route-id="@Model.Event.EventId">Delete</a>
-        <a class="btn btn-secondary" asp-page="/Registrations/Attendees" asp-route-eventId="@Model.Event.EventId">View Attendees</a>
+    <div class="admin-event-actions">
+        <span class="admin-actions-label">Manage event</span>
+        <div class="action-row">
+            <a class="btn" asp-page="Edit" asp-route-id="@Model.Event.EventId">Edit event</a>
+            @if (Model.Event.Status == "Scheduled")
+            {
+                <a class="btn btn-danger" asp-page="Delete" asp-route-id="@Model.Event.EventId">Cancel event</a>
+            }
+            <a class="btn btn-secondary" asp-page="/Registrations/Attendees" asp-route-eventId="@Model.Event.EventId">View attendees</a>
+        </div>
     </div>
 }
 
-<p style="margin-top: 20px;"><a asp-page="Index">Back to events</a></p>
+<p class="back-link"><a asp-page="Index">← Back to events</a></p>

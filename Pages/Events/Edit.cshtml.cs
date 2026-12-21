@@ -26,79 +26,56 @@ public class EditModel : PageModel
     public async Task<IActionResult> OnGetAsync(int id)
     {
         var ev = await _eventService.GetByIdAsync(id);
-        if (ev is null)
-        {
-            return RedirectToPage("Index");
-        }
-
+        if (ev is null) return NotFound();
         Event = ev;
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (!ModelState.IsValid)
-        {
-            return Page();
-        }
+        if (!ModelState.IsValid) return Page();
 
         var original = await _eventService.GetByIdAsync(Event.EventId);
-        if (original is null)
-        {
-            return RedirectToPage("Index");
-        }
+        if (original is null) return NotFound();
 
-        // Don't let capacity drop below the number of people already confirmed in.
-        var activeCount = await _registrationService.GetActiveCountAsync(Event.EventId);
-        if (Event.Capacity < activeCount)
-        {
-            ModelState.AddModelError(
-                nameof(Event.Capacity),
-                $"Capacity can't be less than the {activeCount} attendee(s) already registered.");
-            return Page();
-        }
-
+        var titleChanged = !string.Equals(original.Title, Event.Title.Trim(), StringComparison.Ordinal);
         var dateChanged = original.EventDate != Event.EventDate;
-        var venueChanged = !string.Equals(original.Venue, Event.Venue, StringComparison.OrdinalIgnoreCase);
-        var capacityIncreased = Event.Capacity > original.Capacity;
+        var venueChanged = !string.Equals(original.Venue?.Trim(), Event.Venue?.Trim(), StringComparison.OrdinalIgnoreCase);
         var justCancelled = original.Status != "Cancelled" && Event.Status == "Cancelled";
 
-        await _eventService.UpdateAsync(Event);
+        List<Registration> promoted;
+        try
+        {
+            // UpdateAsync locks the event row, validates capacity against current
+            // registrations, updates the event and promotes waitlisted attendees atomically.
+            promoted = await _eventService.UpdateAsync(Event);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return Page();
+        }
 
         if (justCancelled)
         {
-            // Cancellation trumps other change notices — tell every active/waitlisted attendee once.
             var attendees = await _registrationService.GetActiveAndWaitlistedByEventAsync(Event.EventId);
             foreach (var reg in attendees)
-            {
-                await _notificationService.CreateAsync(reg.UserId, $"'{Event.Title}' has been cancelled.");
-            }
+                await _notificationService.CreateAsync(reg.UserId, $"'{Event.Title}' has been cancelled. Your registration and attendance history has been retained.");
         }
-        else
+        else if (titleChanged || dateChanged || venueChanged)
         {
-            if (dateChanged || venueChanged)
-            {
-                var attendees = await _registrationService.GetActiveAndWaitlistedByEventAsync(Event.EventId);
-                var changeParts = new List<string>();
-                if (dateChanged) changeParts.Add($"new date/time is {Event.EventDate:MMM d, yyyy h:mm tt}");
-                if (venueChanged) changeParts.Add($"new venue is {Event.Venue}");
-                var message = $"'{Event.Title}' has been updated — {string.Join(" and ", changeParts)}.";
-
-                foreach (var reg in attendees)
-                {
-                    await _notificationService.CreateAsync(reg.UserId, message);
-                }
-            }
-
-            if (capacityIncreased)
-            {
-                var promoted = await _registrationService.PromoteWaitlistedAsync(Event.EventId, Event.Capacity);
-                foreach (var reg in promoted)
-                {
-                    await _notificationService.CreateAsync(reg.UserId, $"You're off the waitlist for '{Event.Title}' — you're now confirmed!");
-                }
-            }
+            var attendees = await _registrationService.GetActiveAndWaitlistedByEventAsync(Event.EventId);
+            var changes = new List<string>();
+            if (titleChanged) changes.Add($"new title: '{Event.Title}'");
+            if (dateChanged) changes.Add($"new date/time: {Event.EventDate:MMM d, yyyy h:mm tt}");
+            if (venueChanged) changes.Add($"new venue: {Event.Venue}");
+            var message = $"'{original.Title}' has been updated — {string.Join("; ", changes)}.";
+            foreach (var reg in attendees)
+                await _notificationService.CreateAsync(reg.UserId, message);
         }
+
+        foreach (var reg in promoted)
+            await _notificationService.CreateAsync(reg.UserId, $"You're off the waitlist for '{Event.Title}' — you're now confirmed!");
 
         return RedirectToPage("Details", new { id = Event.EventId });
     }

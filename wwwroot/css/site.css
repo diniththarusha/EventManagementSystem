@@ -238,3 +238,44 @@ form input:focus, form select:focus, form textarea:focus { outline: none; border
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* Event catalogue and cancellation flow */
+.events-intro {
+    margin-bottom: 34px;
+    padding: clamp(28px, 5vw, 48px);
+    border: 1px solid rgba(198, 161, 91, .22);
+    border-radius: 22px;
+    background: radial-gradient(circle at 88% 10%, rgba(198,161,91,.16), transparent 26%), #fff;
+    box-shadow: var(--shadow-sm);
+}
+.events-intro h1 { max-width: 760px; margin-bottom: 10px; }
+.events-intro p { max-width: 650px; margin: 0 0 20px; }
+.section-count { color: var(--text-muted); font-size: .82rem; font-weight: 600; }
+.historical-heading { margin-top: 46px; }
+.historical-ticket { opacity: .88; }
+.historical-ticket:hover { opacity: 1; }
+.event-card-kicker {
+    display: inline-block;
+    margin-bottom: 9px;
+    color: var(--gold);
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .14em;
+}
+.empty-state { padding: 34px; text-align: center; }
+.empty-state h2 { margin-top: 0; }
+.admin-event-actions {
+    margin-top: 28px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+.admin-actions-label {
+    color: var(--text-muted);
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+.back-link { margin-top: 24px; }
+.registration-action { margin: 22px 0; }
