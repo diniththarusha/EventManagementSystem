@@ -1,5 +1,6 @@
 using EventManagementSystem.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Oracle.ManagedDataAccess.Client;
 
 // Disable configuration file watching (fixes inotify limit issues)
 Environment.SetEnvironmentVariable("DOTNET_hostBuilder__reloadConfigOnChange", "false");
@@ -67,5 +68,35 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages()
    .WithStaticAssets();
+
+// Container-platform liveness probe: confirms the web process is serving requests.
+app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }))
+   .AllowAnonymous();
+
+// Readiness probe: verifies that the configured Oracle database can be reached.
+// It deliberately returns no connection details or exception text.
+app.MapGet("/health/ready", async (IConfiguration configuration, CancellationToken cancellationToken) =>
+{
+    var connectionString = configuration.GetConnectionString("OracleTest");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+    try
+    {
+        var csb = new OracleConnectionStringBuilder(connectionString)
+        {
+            ConnectionTimeout = 5
+        };
+        await using var connection = new OracleConnection(csb.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new OracleCommand("SELECT 1 FROM dual", connection);
+        await command.ExecuteScalarAsync(cancellationToken);
+        return Results.Ok(new { status = "ready" });
+    }
+    catch
+    {
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
 
 app.Run();
