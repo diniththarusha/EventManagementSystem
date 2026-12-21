@@ -1,20 +1,40 @@
 @page "{id:int}"
 @model EventManagementSystem.Pages.Events.DeleteModel
 @{
-    ViewData["Title"] = "Delete Event";
+    ViewData["Title"] = "Cancel Event";
 }
 
-<div class="eyebrow">SLIC Life</div>
-<h1>Delete Event</h1>
+<div class="eyebrow">Event administration</div>
+<h1>Cancel event</h1>
+<p class="page-lead">Cancel this event without deleting its registrations, QR ticket records or attendance history.</p>
+
+<div class="panel">
+    <h2>@Model.Event.Title</h2>
+    <div class="detail-row">
+        <span class="detail-label">Date</span>
+        <span class="detail-value">@Model.Event.EventDate.ToString("dd MMM yyyy, h:mm tt")</span>
+    </div>
+    <div class="detail-row">
+        <span class="detail-label">Venue</span>
+        <span class="detail-value">@Model.Event.Venue</span>
+    </div>
+    <div class="detail-row">
+        <span class="detail-label">Current status</span>
+        <span class="detail-value">@Model.Event.Status</span>
+    </div>
+</div>
 
 <div class="notice-banner notice-warning">
-    Are you sure you want to delete <strong>@Model.Event.Title</strong>? This will also remove all registrations and attendance records tied to this event. This can't be undone.
+    This action marks the event as Cancelled and notifies registered and waitlisted attendees. Existing registration and attendance records are preserved.
 </div>
 
 <form method="post">
     <input type="hidden" asp-for="Event.EventId" />
     <div class="action-row">
-        <button type="submit" class="btn btn-danger">Delete Event</button>
-        <a class="btn btn-secondary" asp-page="Index">Cancel</a>
+        @if (Model.Event.Status != "Cancelled" && Model.Event.Status != "Completed")
+        {
+            <button type="submit" class="btn btn-danger">Confirm cancellation</button>
+        }
+        <a class="btn btn-secondary" asp-page="Details" asp-route-id="@Model.Event.EventId">Back to event</a>
     </div>
 </form>
