@@ -2,46 +2,85 @@
 @model EventManagementSystem.Pages.Events.IndexModel
 @{
     ViewData["Title"] = "Events";
+    var scheduled = Model.Events.Where(e => e.Status == "Scheduled").ToList();
+    var historical = Model.Events.Where(e => e.Status != "Scheduled").ToList();
 }
 
-<div class="eyebrow">SLIC Life</div>
-<h1>Upcoming Events</h1>
-
-@if (User.IsInRole("Admin"))
-{
-    <p><a class="btn" asp-page="Create">+ New Event</a></p>
-}
+<section class="events-intro">
+    <div class="eyebrow">SLIC Life · Event experiences</div>
+    <h1>Discover what's happening</h1>
+    <p>Explore upcoming experiences, reserve your place and keep your event tickets in one place.</p>
+    @if (User.IsInRole("Admin"))
+    {
+        <a class="btn" asp-page="Create">＋ Create event</a>
+    }
+</section>
 
 @if (!Model.Events.Any())
 {
-    <p>No events scheduled yet.</p>
+    <div class="empty-state panel">
+        <h2>No events yet</h2>
+        <p>There are no events to display right now. Please check back soon.</p>
+    </div>
 }
-
-<div class="ticket-grid">
-@foreach (var e in Model.Events)
+else
 {
-    <a class="ticket" asp-page="Details" asp-route-id="@e.EventId">
-        <div class="ticket-main">
-            <div class="ticket-title">@e.Title</div>
-            <div class="ticket-meta">@e.EventDate.ToString("dd MMM yyyy, h:mm tt")</div>
-            <div class="ticket-meta">@e.Venue</div>
+    @if (scheduled.Any())
+    {
+        <div class="section-heading">
+            <h2>Scheduled events</h2>
+            <span class="section-count">@scheduled.Count event(s)</span>
         </div>
-        <div class="ticket-perf"></div>
-        <div class="ticket-stub">
-            <span class="capacity">@e.RegisteredCount / @e.Capacity registered</span>
-            @if (e.Status == "Scheduled")
+        <div class="ticket-grid">
+            @foreach (var e in scheduled)
             {
-                <span class="badge badge-registered">Scheduled</span>
-            }
-            else if (e.Status == "Cancelled")
-            {
-                <span class="badge badge-cancelled">Cancelled</span>
-            }
-            else
-            {
-                <span class="badge badge-checked-in">Completed</span>
+                <a class="ticket" asp-page="Details" asp-route-id="@e.EventId">
+                    <div class="ticket-main">
+                        <span class="event-card-kicker">SLIC LIFE · EVENT</span>
+                        <div class="ticket-title">@e.Title</div>
+                        <div class="ticket-meta">◷ @e.EventDate.ToString("dd MMM yyyy, h:mm tt")</div>
+                        <div class="ticket-meta">⌖ @(string.IsNullOrWhiteSpace(e.Venue) ? "Venue to be announced" : e.Venue)</div>
+                    </div>
+                    <div class="ticket-perf"></div>
+                    <div class="ticket-stub">
+                        <span class="capacity">@e.RegisteredCount / @e.Capacity confirmed</span>
+                        <span class="badge badge-registered">Scheduled</span>
+                    </div>
+                </a>
             }
         </div>
-    </a>
+    }
+
+    @if (historical.Any())
+    {
+        <div class="section-heading historical-heading">
+            <h2>Event history</h2>
+            <span class="section-count">@historical.Count event(s)</span>
+        </div>
+        <div class="ticket-grid historical-grid">
+            @foreach (var e in historical)
+            {
+                <a class="ticket historical-ticket" asp-page="Details" asp-route-id="@e.EventId">
+                    <div class="ticket-main">
+                        <span class="event-card-kicker">SLIC LIFE · ARCHIVE</span>
+                        <div class="ticket-title">@e.Title</div>
+                        <div class="ticket-meta">◷ @e.EventDate.ToString("dd MMM yyyy, h:mm tt")</div>
+                        <div class="ticket-meta">⌖ @(string.IsNullOrWhiteSpace(e.Venue) ? "Venue to be announced" : e.Venue)</div>
+                    </div>
+                    <div class="ticket-perf"></div>
+                    <div class="ticket-stub">
+                        <span class="capacity">@e.RegisteredCount / @e.Capacity confirmed</span>
+                        @if (e.Status == "Cancelled")
+                        {
+                            <span class="badge badge-cancelled">Cancelled</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-completed">Completed</span>
+                        }
+                    </div>
+                </a>
+            }
+        </div>
+    }
 }
-</div>
