@@ -1,107 +1,145 @@
 # SLIC Life Events — Event Management System
 
-A full-stack event management platform built with **ASP.NET Core Razor Pages** and **Oracle Database**, featuring role-based access, capacity-aware registration with automatic waitlisting, and QR-code ticketing with live camera check-in.
-
-Built as a self-directed portfolio project during a software engineering internship, to deepen hands-on experience with the Razor Pages + Oracle stack beyond the internship's initial practice curriculum.
+A full-stack event management platform built with **ASP.NET Core Razor Pages (.NET 9)** and **Oracle Database**. It supports role-based access, capacity-aware registration and waitlisting, QR tickets, event-day check-in, notifications, and admin analytics.
 
 ## Features
 
-- **Authentication & roles** — cookie-based auth with Admin and Attendee roles, SHA-256 password hashing
-- **Event management** — full CRUD for events (Admin only), public browsing for everyone
-- **Registration with waitlisting** — attendees register for events; once capacity is reached, further registrations are automatically waitlisted
-- **QR ticketing** — every registration generates a unique QR code, rendered client-side, that serves as the attendee's ticket
-- **Check-in** — Admin-facing check-in page supports three paths to the same outcome:
-  - Live camera QR scanning (in-browser, via `html5-qrcode`)
-  - Manual check-in by name/email search (for lost or undisplayable tickets)
-  - Attendance is tracked separately from registration, recording *how* each person was checked in (scan vs. manual)
-- **Notifications** — in-app notifications on registration, waitlisting, and check-in
-- **Admin dashboard** — at-a-glance stats (total/upcoming events, registered, waitlisted, checked-in) plus a full event management table
+- **Authentication & roles** — cookie-based Admin and Attendee access.
+- **Event management** — create, edit, schedule and cancel events; cancellation preserves registration and attendance history.
+- **Registration & waitlisting** — capacity-aware registration with serialized Oracle transactions and ordered waitlist promotion.
+- **QR ticket wallet** — unique opaque GUID tokens with attendee ticket display.
+- **Event-day check-in** — camera QR scanning and manual attendee lookup; confirmed registrations only; attendance records capture Scan or Manual.
+- **Notifications** — in-app updates for registration, waitlisting, event changes, cancellations and waitlist promotions.
+- **Admin analytics** — six-month registration trend, event-level capacity and attendance metrics, and overall check-in rate.
+- **CSV reporting** — attendee export with spreadsheet-formula-injection protection.
 
-## Tech stack
+## Technology
 
 | Layer | Technology |
 |---|---|
-| Framework | ASP.NET Core Razor Pages (.NET 9) |
-| Database | Oracle Database, accessed via `Oracle.ManagedDataAccess.Core` (raw ADO.NET, no ORM) |
-| Auth | ASP.NET Core Cookie Authentication |
-| QR generation | `qrcode.js` (client-side rendering) |
-| QR scanning | `html5-qrcode` (browser camera access) |
-| Styling | Custom CSS design system (no framework) |
+| Web application | ASP.NET Core Razor Pages (.NET 9) |
+| Data access | Oracle Managed Data Access Core, ADO.NET |
+| Database | Oracle Database / Autonomous Database |
+| Authentication | ASP.NET Core cookie authentication |
+| QR generation | qrcode.js |
+| QR scanning | html5-qrcode |
+| Container | Multi-stage .NET 9 Docker image |
+| CI | GitHub Actions restore, build and test |
 
-## Database schema
+## Data model and preservation
 
-Five tables: `USERS`, `EVENTS`, `REGISTRATIONS`, `ATTENDANCE`, `NOTIFICATIONS`. Key design choices:
+The application uses the existing USERS, EVENTS, REGISTRATIONS, ATTENDANCE, and NOTIFICATIONS tables and existing sequences. Attendance is recorded separately from registration. QR tokens are opaque random GUID values; the token is only a lookup key and does not contain attendee data.
 
-- **Attendance is a separate table from registration**, not a status flag — this preserves a clean audit trail of *who registered* vs. *who actually showed up*, and records the check-in method (`Scan` / `Manual`).
-- **Waitlisting logic lives in the application layer**, not a database trigger — `RegistrationService.RegisterAsync` counts active registrations against event capacity before deciding whether to register or waitlist. Easier to read, test, and change than equivalent PL/SQL.
-- **QR tokens are opaque random GUIDs**, not encoded/signed data — the QR code carries no logic of its own; it's just a lookup key. All validation happens server-side against the `REGISTRATIONS` table.
+Event cancellation is a status change, not a physical delete. Existing registrations, QR tokens and attendance history are retained. Analytics are read-only queries over existing tables.
 
-See `setup.sql` for full DDL.
+See setup.sql for the original schema creation script. **Do not run setup.sql against a populated production schema as an upgrade script.** Back up the database and use reviewed, versioned migrations for any future schema changes.
 
-## Getting started
+## Local development
 
 ### Prerequisites
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download)
-- An Oracle Database instance (Oracle XE, Oracle Cloud Autonomous DB, or any reachable Oracle instance)
+- .NET 9 SDK
+- Oracle database/schema reachable from the development machine
 
-### Setup
+### Configure secrets
 
-1. Clone the repo and restore dependencies:
+The application reads its database connection from the standard ASP.NET Core configuration key: ConnectionStrings__OracleTest.
+
+For local development, use .NET User Secrets rather than committing credentials:
+
 ```bash
-   dotnet restore
+dotnet user-secrets init
+dotnet user-secrets set "ConnectionStrings:OracleTest" "User Id=<user>;Password=<password>;Data Source=<host>:<port>/<service_name>;"
 ```
-2. Run `setup.sql` against your Oracle schema to create the required tables and sequences.
-3. Update the connection string in `appsettings.json`:
-```json
-   "ConnectionStrings": {
-     "OracleTest": "User Id=<user>;Password=<password>;Data Source=<host>:<port>/<service_name>;"
-   }
-```
-4. Run the app:
+
+Optional SMTP settings are configured through environment variables or user secrets:
+
+- EmailSettings__SmtpHost
+- EmailSettings__SmtpPort
+- EmailSettings__SenderEmail
+- EmailSettings__SenderPassword
+- EmailSettings__SenderName
+
+The checked-in appsettings.json contains placeholders only. Do not put real passwords, Oracle wallet contents, SMTP credentials, or production secrets in source control.
+
+### Run
+
 ```bash
-   dotnet run
-```
-5. Register an account at `/Account/Register`, then promote it to Admin directly in the database:
-```sql
-   UPDATE users SET role = 'Admin' WHERE email = 'your-email@example.com';
-   COMMIT;
+dotnet restore
+dotnet build --configuration Release
+dotnet run
 ```
 
-### Testing the QR scanner
+Run the existing setup.sql only when creating a new empty schema. Register a user through /Account/Register, then assign the Admin role through a controlled database administration process.
 
-Camera access requires a secure context. On `localhost` this works out of the box. To test from a second device (e.g. a phone) over a local network, either:
-- Run the app over HTTPS with a trusted dev certificate, or
-- Use `dotnet run --urls "http://0.0.0.0:<port>"` and enable `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (or the Edge equivalent) for your local IP on the scanning device.
+## Docker deployment
 
-## 📁 Project Structure
+Build and run the container:
+
+```bash
+docker build -t event-management-system .
+docker run --rm -p 8080:8080 -e ConnectionStrings__OracleTest="<oracle-connection-string>" event-management-system
+```
+
+The container uses a multi-stage .NET 9 build, runs as the unprivileged .NET container user, listens on port 8080, and supports platform-provided environment variables for connection strings and SMTP settings.
+
+For Autonomous Database wallet deployments, mount the following files read-only under /etc/secrets:
+
+- tnsnames.ora
+- sqlnet.ora
+- cwallet.sso.b64 (base64-encoded wallet file)
+
+Set ORACLE_WALLET_REQUIRED=true when a wallet is mandatory. Optional overrides: ORACLE_WALLET_SECRET_DIR (default /etc/secrets), ORACLE_WALLET_DIR (default /tmp/oracle-wallet), and ORACLE_WALLET_REQUIRED (default false).
+
+Do not bake wallet files or credentials into the image. Use the hosting provider's secret-file/environment-variable facilities. Confirm the mounted files are readable by the non-root container user.
+
+### Health probes
+
+- GET /health/live — process liveness; does not contact Oracle.
+- GET /health/ready — checks Oracle connectivity with a short timeout; returns HTTP 503 if the database is unavailable.
+
+Configure hosting-platform liveness and readiness checks to use these paths where supported. Readiness checks open a database connection, so use a sensible probe interval.
+
+## CI and tests
+
+GitHub Actions runs:
+
+```bash
+dotnet restore EventManagementSystem.csproj
+dotnet build EventManagementSystem.csproj --configuration Release --no-restore
+dotnet test tests/EventManagementSystem.Tests/EventManagementSystem.Tests.csproj --configuration Release
+```
+
+Tests currently cover event validation and QR token format. Oracle integration tests and end-to-end camera tests require a dedicated non-production environment and are not replaced by CI build checks.
+
+## Project structure
 
 ```text
-EventManagementSystem/
-├── Data/              # ADO.NET service classes (data access layer per entity)
-├── Models/            # Plain Old CLR Objects (POCOs) with validation attributes
-├── Pages/
-│   ├── Account/       # Authentication (Login, Register, Logout)
-│   ├── Admin/         # Administrative dashboard and controls
-│   ├── Events/        # Event CRUD operations and public discovery catalog
-│   ├── Registrations/ # User registration management and attendee check-in
-│   ├── Notifications/ # System notifications and alerts
-│   └── Shared/        # Reusable Razor layouts and partial views
-├── wwwroot/
-│   └── css/           # Custom design system and style assets
-└── setup.sql          # Database DDL script and seed data
+Data/              Oracle ADO.NET services and read-only analytics
+Models/            Domain and reporting models
+Pages/             Razor Pages for accounts, events, registrations and admin
+wwwroot/            CSS and browser-side QR assets
+tests/              Automated unit tests
+Dockerfile          Multi-stage production container
+entrypoint.sh       Optional Oracle wallet bootstrap
+setup.sql           Initial database schema
 ```
-## Known limitations
 
-- Notifications are in-app only — no email or SMS delivery
-- No automated tests
-- Password hashing is unsalted SHA-256, matching this author's earlier CRMConnect project; a production system should use a per-user salt or a purpose-built algorithm (BCrypt/PBKDF2)
+## Deployment notes
 
-## Available at ## 
-URL : https://eventmanagementsystem-v8l8.onrender.com 
+The current hosting configuration may be retained while its environment variables, secret files, health-check paths and container build settings are updated. This branch does not deploy the application or alter a live database.
 
-## Author
+Before production rollout:
+1. Back up the Oracle database and verify restore procedures.
+2. Configure secrets in the hosting platform, not in Git.
+3. Confirm wallet mount permissions and Oracle network access.
+4. Configure /health/live and /health/ready.
+5. Test login, event creation/edit/cancellation, registration, waitlist promotion, QR scan, manual check-in, and CSV export in staging.
+6. Deploy only after a reviewed pull request and explicit approval.
 
-**Dinith Tharusha**
-IT undergraduate, SLIIT | Software Engineering Intern, SLIC Life
+## Project
+
+Live deployment (existing): https://eventmanagementsystem-v8l8.onrender.com
+
+**Author:** Dinith Tharusha  
 [Portfolio](https://diniththarusha.netlify.app) · [GitHub](https://github.com/diniththarusha) · [LinkedIn](https://linkedin.com/in/diniththarusha)
